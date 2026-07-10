@@ -5,6 +5,9 @@ package notify
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
@@ -15,14 +18,18 @@ import (
 // Notifier POSTs a JSON payload to a configured URL. A zero URL disables it.
 type Notifier struct {
 	url    string
+	secret string
 	client *http.Client
 	log    *slog.Logger
 }
 
 // New builds a Notifier. If url is empty the returned Notifier is a no-op.
-func New(url string, log *slog.Logger) *Notifier {
+// secret is the LiveKit API secret; the body is HMAC-SHA256-signed with it so
+// the receiver verifies with the same shared credential (no separate key).
+func New(url, secret string, log *slog.Logger) *Notifier {
 	return &Notifier{
 		url:    url,
+		secret: secret,
 		client: &http.Client{Timeout: 10 * time.Second},
 		log:    log,
 	}
@@ -69,7 +76,16 @@ func (n *Notifier) postOnce(ctx context.Context, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	// application/webhook+json so the receiver captures the RAW body (needed for
+	// a byte-exact HMAC), matching how it parses LiveKit's own webhooks.
+	req.Header.Set("Content-Type", "application/webhook+json")
+	// Sign the body with the shared LiveKit secret so the receiver verifies it
+	// with the same credential — no separate webhook key.
+	if n.secret != "" {
+		mac := hmac.New(sha256.New, []byte(n.secret))
+		mac.Write(payload)
+		req.Header.Set("X-Recorder-Signature", hex.EncodeToString(mac.Sum(nil)))
+	}
 
 	resp, err := n.client.Do(req)
 	if err != nil {

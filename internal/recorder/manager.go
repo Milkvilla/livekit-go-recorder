@@ -28,7 +28,7 @@ type Manager struct {
 
 // NewManager constructs a Manager from config and starts the ffmpeg worker.
 func NewManager(cfg *config.Config, log *slog.Logger) *Manager {
-	notifier := notify.New(cfg.DoneWebhookURL, log.With("component", "notify"))
+	notifier := notify.New(cfg.DoneWebhookURL, cfg.APISecret, log.With("component", "notify"))
 	processor := NewProcessor(ProcessorConfig{
 		FFmpegBin:        cfg.FFmpegBin,
 		FFprobeBin:       cfg.FFprobeBin,

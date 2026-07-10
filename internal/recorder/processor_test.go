@@ -31,7 +31,7 @@ func TestProcessMissingToolsResilience(t *testing.T) {
 		FFmpegBin:        "definitely-not-a-real-binary-xyz",
 		FFprobeBin:       "definitely-not-a-real-binary-xyz",
 		MinSpeechSeconds: 0.5,
-	}, notify.New("", discardLogger()), discardLogger())
+	}, notify.New("", "", discardLogger()), discardLogger())
 
 	p.process(ProcessJob{
 		MeetingID: "1837meeting",

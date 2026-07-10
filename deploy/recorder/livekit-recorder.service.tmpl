@@ -26,8 +26,9 @@ NoNewPrivileges=true
 ProtectSystem=full
 ProtectHome=true
 PrivateTmp=true
-# The recorder writes OGG files here; allow it.
-ReadWritePaths=/var/lib/livekit-recorder
+# The recorder writes OGG files here; ReadWritePaths must match REC_OUTPUT_DIR
+# (rendered from OUTPUT_DIR) or systemd's sandbox fails to start (226/NAMESPACE).
+ReadWritePaths={{OUTPUT_DIR}}
 
 [Install]
 WantedBy=multi-user.target

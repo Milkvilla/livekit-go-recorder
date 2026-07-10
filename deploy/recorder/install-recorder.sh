@@ -106,7 +106,9 @@ else
 fi
 
 log "installing systemd unit"
-cp "$REPO_ROOT/deploy/recorder/livekit-recorder.service" /etc/systemd/system/livekit-recorder.service
+# Render (not copy): ReadWritePaths must match REC_OUTPUT_DIR or the sandbox
+# fails to start (226/NAMESPACE) when OUTPUT_DIR isn't the default.
+render_template "$REPO_ROOT/deploy/recorder/livekit-recorder.service.tmpl" /etc/systemd/system/livekit-recorder.service
 systemctl daemon-reload
 systemctl enable livekit-recorder.service
 

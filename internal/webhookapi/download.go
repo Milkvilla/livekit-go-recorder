@@ -1,6 +1,7 @@
 package webhookapi
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -8,17 +9,13 @@ import (
 )
 
 // handleDownload serves a finalized recording file to the transcription worker.
-// GET /recordings/{meetingId}/{file}. Auth reuses the control-endpoint token
-// (X-Rec-Auth == REC_AUTH_TOKEN). Path-traversal-safe: both segments must be a
-// single, clean path element and the file must be a .ogg inside the meeting dir.
+// GET /recordings/{meetingId}/{file}. Auth is HTTP Basic against the LiveKit
+// API key + secret — the same credentials the recorder already uses for the
+// SFU, so downloads are never open. Path-traversal-safe: both segments must be
+// a single, clean path element and the file must be a .ogg inside the meeting
+// dir.
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
-	if s.cfg.AuthToken == "" {
-		// Media must never be served open. /record and /stop may run tokenless
-		// (ops choice), but recording bytes require an explicit REC_AUTH_TOKEN.
-		http.Error(w, "downloads require REC_AUTH_TOKEN", http.StatusForbidden)
-		return
-	}
-	if !s.authorized(r) {
+	if !s.authorizedDownload(r) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -56,4 +53,20 @@ func safeSegment(s string) bool {
 		return false
 	}
 	return !strings.ContainsAny(s, "/\\") && !strings.Contains(s, "..")
+}
+
+// authorizedDownload verifies HTTP Basic auth against the LiveKit API key
+// (username) + secret (password) — the same credentials the recorder already
+// uses for the SFU. Both are always configured, so downloads are never open.
+func (s *Server) authorizedDownload(r *http.Request) bool {
+	if s.cfg.APIKey == "" || s.cfg.APISecret == "" {
+		return false // never serve media without configured credentials
+	}
+	user, pass, ok := r.BasicAuth()
+	if !ok {
+		return false
+	}
+	keyOK := subtle.ConstantTimeCompare([]byte(user), []byte(s.cfg.APIKey)) == 1
+	secretOK := subtle.ConstantTimeCompare([]byte(pass), []byte(s.cfg.APISecret)) == 1
+	return keyOK && secretOK
 }

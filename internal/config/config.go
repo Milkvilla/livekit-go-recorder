@@ -25,7 +25,7 @@ type Config struct {
 	EmptyTimeout  time.Duration // stop a room this long after the last real participant leaves
 	JitterPackets int           // reorder-buffer window in packets
 	AuthToken     string        // optional shared secret required on /record and /stop;
-	// also gates /recordings, which fails closed (403) when this is unset.
+	// /recordings instead uses HTTP Basic auth against APIKey/APISecret above.
 	DoneWebhookURL string // optional URL to POST the manifest to when a room finalizes
 
 	// ffmpeg post-processing.

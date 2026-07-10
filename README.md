@@ -319,12 +319,23 @@ runs once, as root, on first boot:
 ```bash
 #!/bin/bash
 export MV_NONINTERACTIVE=1
-export MV_RTC_DOMAIN=rtc.yourdomain.com
-export MV_MAIN_WEBHOOK_URL=https://api.yourdomain.com/webhook
-export MV_DONE_WEBHOOK_URL=            # set when your transcription worker exists
+
+# LiveKit key/secret. Pin an EXISTING pair for a drop-in replacement (nothing to
+# retrieve, no main-app change). OMIT both lines to generate a fresh key — then
+# read it back from /etc/livekit/CREDENTIALS.txt after boot.
+export MV_API_KEY=<YOUR_LIVEKIT_API_KEY>
+export MV_API_SECRET=<YOUR_LIVEKIT_API_SECRET>
+
+# Your values:
+export MV_RTC_DOMAIN=<rtc.your-domain.com>
+export MV_MAIN_WEBHOOK_URL=<https://api.your-domain.com/api/meetings/webhook>
+export MV_DONE_WEBHOOK_URL=<https://api.your-domain.com/api/meetings/recording-ready>
+
+# Defaults — usually fine as-is:
 export MV_OUTPUT_DIR=/var/lib/livekit-recorder
 export MV_RETENTION_DAYS=14
 export MV_ROOM_PREFIXES=room-,adhoc-
+
 curl -fsSL https://raw.githubusercontent.com/milkvilla/livekit-go-recorder/main/install.sh | bash
 ```
 

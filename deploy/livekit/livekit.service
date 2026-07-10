@@ -1,0 +1,30 @@
+[Unit]
+Description=LiveKit SFU (single-node, lightweight)
+Documentation=https://docs.livekit.io
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=livekit
+ExecStart=/usr/local/bin/livekit-server --config /etc/livekit/livekit.yaml
+Restart=always
+RestartSec=2
+
+# Media servers open many UDP/TCP sockets; raise the fd limit well above the
+# default so a busy box doesn't hit EMFILE.
+LimitNOFILE=100000
+
+# Keep the SFU bounded under the 1 GB box. GOMEMLIMIT is a soft cap that makes
+# the Go GC reclaim earlier; MemoryMax is the hard cgroup ceiling.
+Environment=GOMEMLIMIT=520MiB
+MemoryMax=600M
+
+# Hardening.
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

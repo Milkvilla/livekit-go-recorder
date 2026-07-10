@@ -1,0 +1,9 @@
+/recorder
+/bin/
+*.ogg
+*.wav
+dist/
+.env
+keys.env
+/tmp/
+.superpowers/

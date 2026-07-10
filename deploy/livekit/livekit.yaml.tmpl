@@ -1,0 +1,32 @@
+# livekit-server — lightweight single-node config for a 1 vCPU / 1 GB
+# public-IP media droplet. See deploy/livekit/README.md for the full rationale.
+# Rendered from this template by the installer; NEVER commit a real secret.
+
+port: 7880
+
+logging:
+  level: warn
+
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  use_external_ip: true
+  use_ice_lite: true
+
+turn:
+  enabled: false
+
+room:
+  auto_create: true
+  empty_timeout: 120
+  departure_timeout: 20
+  max_participants: 15
+
+keys:
+  {{API_KEY}}: {{API_SECRET}}
+
+webhook:
+  api_key: {{API_KEY}}
+  urls:
+    - {{MAIN_WEBHOOK_URL}}
+    - http://127.0.0.1:5040/webhook

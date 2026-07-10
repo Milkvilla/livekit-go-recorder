@@ -1,0 +1,33 @@
+[Unit]
+Description=LiveKit audio-only meeting recorder
+Documentation=https://github.com/milkvilla/livekit-go-recorder
+# Start after the SFU so webhooks land on a live recorder.
+After=network-online.target livekit.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/livekit/recorder.env
+ExecStart=/usr/local/bin/livekit-recorder
+Restart=always
+RestartSec=2
+# On stop, the recorder drains its ffmpeg post-processing queue synchronously.
+# Give it room so a backlog isn't SIGKILLed mid-encode (systemd default is 90s).
+TimeoutStopSec=300
+
+# Keep the recorder bounded well under the 1 GB box. The Go runtime soft memory
+# limit (GOMEMLIMIT) makes the GC work harder before the hard cgroup cap
+# (MemoryMax) would SIGKILL the process.
+Environment=GOMEMLIMIT=160MiB
+MemoryMax=192M
+
+# Hardening.
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+# The recorder writes OGG files here; allow it.
+ReadWritePaths=/var/lib/livekit-recorder
+
+[Install]
+WantedBy=multi-user.target

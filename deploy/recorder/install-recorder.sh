@@ -35,9 +35,17 @@ release_asset_url() {  # $1=arch — prints URL or empty
 }
 
 ensure_go() {
-  local need_major=1 need_minor=26 v major minor arch tb
+  local need_major=1 need_minor=26 v major minor arch tb gobin=""
+  # Reuse a go on PATH, or a previously-installed /usr/local/go (which an earlier
+  # run may have left in place without adding it to the system PATH).
   if command -v go >/dev/null 2>&1; then
-    v="$(go version 2>/dev/null | grep -oE 'go[0-9]+\.[0-9]+' | head -1 | sed 's/^go//')"
+    gobin=go
+  elif [ -x /usr/local/go/bin/go ]; then
+    gobin=/usr/local/go/bin/go
+    export PATH="/usr/local/go/bin:$PATH"
+  fi
+  if [ -n "$gobin" ]; then
+    v="$("$gobin" version 2>/dev/null | grep -oE 'go[0-9]+\.[0-9]+' | head -1 | sed 's/^go//')"
     major="${v%%.*}"; minor="${v#*.}"
     if [ -n "$major" ] && [ -n "$minor" ] && \
        { [ "$major" -gt "$need_major" ] || { [ "$major" -eq "$need_major" ] && [ "$minor" -ge "$need_minor" ]; }; }; then
@@ -66,6 +74,11 @@ install_binary() {
     log "no release asset for arch; building from source"
   fi
   ensure_go
+  # cloud-init runs with no $HOME, so Go can't default GOPATH / the module cache
+  # ("neither GOMODCACHE nor GOPATH is set") — set them explicitly before build.
+  export HOME="${HOME:-/root}"
+  export GOPATH="${GOPATH:-$HOME/go}"
+  export GOCACHE="${GOCACHE:-$HOME/.cache/go-build}"
   ( cd "$REPO_ROOT" && go build -trimpath -o "$BIN_DST" ./cmd/recorder )
 }
 

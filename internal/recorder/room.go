@@ -319,9 +319,10 @@ func (rr *RoomRecorder) buildJob(all []*trackRecorder) ProcessJob {
 	}
 	for _, tr := range all {
 		job.Tracks = append(job.Tracks, JobTrack{
-			Identity: tr.identity,
-			RawFile:  tr.fileName,
-			Bytes:    tr.bytes,
+			Identity:  tr.identity,
+			RawFile:   tr.fileName,
+			Bytes:     tr.bytes,
+			StartedAt: tr.startedAt,
 		})
 	}
 	return job

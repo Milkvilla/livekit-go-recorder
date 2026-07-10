@@ -138,6 +138,29 @@ func TestTrimThresholdClamp(t *testing.T) {
 	}
 }
 
+func TestBuildSpanMap(t *testing.T) {
+	// spans real [2.1,7.4] and [61.7,69.7]; track offset 5s.
+	got := buildSpanMap([]speechInterval{{2.1, 7.4}, {61.7, 69.7}}, 5)
+	if len(got) != 2 {
+		t.Fatalf("want 2 spans, got %d", len(got))
+	}
+	if got[0].ClipStart != 0 || got[0].T != 7.1 || got[0].Dur != 5.3 {
+		t.Errorf("span0 = %+v, want {0, 7.1, 5.3}", got[0])
+	}
+	// second clip_start = first dur = 5.3; T = 5 + 61.7 = 66.7; dur = 8.
+	if got[1].ClipStart != 5.3 || got[1].T != 66.7 || got[1].Dur != 8 {
+		t.Errorf("span1 = %+v, want {5.3, 66.7, 8}", got[1])
+	}
+}
+
+func TestAselectExpr(t *testing.T) {
+	got := aselectExpr([]speechInterval{{2.1, 7.4}, {61.7, 69.7}})
+	want := "between(t,2.1,7.4)+between(t,61.7,69.7)"
+	if got != want {
+		t.Fatalf("aselect = %q, want %q", got, want)
+	}
+}
+
 func TestFormatFloat(t *testing.T) {
 	cases := map[float64]string{
 		0.8:  "0.8",

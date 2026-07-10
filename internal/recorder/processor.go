@@ -52,9 +52,10 @@ type ProcessJob struct {
 
 // JobTrack is one raw captured track referenced by a ProcessJob.
 type JobTrack struct {
-	Identity string
-	RawFile  string // basename of the raw .ogg in Dir
-	Bytes    int64  // raw capture size
+	Identity  string
+	RawFile   string    // basename of the raw .ogg in Dir
+	Bytes     int64     // raw capture size
+	StartedAt time.Time // track subscribe time (for meeting-relative span offsets)
 }
 
 // Processor runs ffmpeg post-processing for finalized meetings. Exactly one
@@ -163,7 +164,7 @@ func (p *Processor) process(job ProcessJob) {
 			Bytes:    jt.Bytes,
 		}
 		if toolsOK {
-			p.processTrack(job.Dir, &tm, log)
+			p.processTrack(job.Dir, &tm, jt.StartedAt, job.StartedAt, log)
 		} else {
 			tm.Processed = false
 		}
@@ -190,11 +191,19 @@ func (p *Processor) process(job ProcessJob) {
 	log.Info("meeting processed", "processed", allProcessed, "took", time.Since(start).String())
 }
 
-// processTrack produces the clean + trim derivatives and metadata for one
-// track, mutating tm in place. A failure marks the track processed:false and
-// keeps its raw file; it never aborts the meeting.
-func (p *Processor) processTrack(dir string, tm *TrackManifest, log *slog.Logger) {
+// processTrack produces the clean + speech-only clip derivatives and metadata
+// for one track, mutating tm in place. A failure marks the track
+// processed:false and keeps its raw file; it never aborts the meeting.
+// startedAt is the track's subscribe time; meetingStart is the job's overall
+// StartedAt, used to compute the meeting-relative span offset.
+func (p *Processor) processTrack(dir string, tm *TrackManifest, startedAt, meetingStart time.Time, log *slog.Logger) {
 	tlog := log.With("identity", tm.Identity)
+	tm.StartedAt = startedAt.UnixMilli()
+	trackOffsetSec := startedAt.Sub(meetingStart).Seconds()
+	if trackOffsetSec < 0 {
+		trackOffsetSec = 0
+	}
+
 	base := strings.TrimSuffix(tm.File, ".ogg")
 	rawPath := filepath.Join(dir, tm.File)
 	cleanName := base + ".clean.ogg"
@@ -214,15 +223,31 @@ func (p *Processor) processTrack(dir string, tm *TrackManifest, log *slog.Logger
 	tm.BytesClean = fileSize(cleanPath)
 	tm.DurationClean = p.probeDuration(tlog, cleanPath)
 
-	// 2. measure level, derive adaptive silence-gate threshold.
+	// 2. detect speech spans on the clean track (silencedetect), invert silence.
 	threshold := p.measureThreshold(tlog, cleanPath)
+	silStderr, _ := p.runFFmpegCapture(tlog, "-i", cleanPath,
+		"-af", fmt.Sprintf("silencedetect=noise=%sdB:d=%s",
+			formatFloat(threshold), formatFloat(p.cfg.TrimStopDuration)),
+		"-f", "null", "-")
+	spans := silenceToSpeech(parseSilenceDetect(silStderr), tm.DurationClean)
 
-	// 3. trim (denoise + silence gate).
+	// 3. build the speech-only clip by concatenating exactly those spans, so
+	// clip-time ↔ real-time is exact. Emit the span map (meeting-relative T).
+	if len(spans) == 0 {
+		tm.Spoke = false
+		tm.Processed = true
+		if !p.cfg.KeepRaw {
+			_ = os.Remove(rawPath)
+		} else {
+			tm.Raw = tm.File
+		}
+		return
+	}
+	sel := aselectExpr(spans)
 	if err := p.runFFmpeg(tlog, "-i", cleanPath,
-		"-af", fmt.Sprintf("silenceremove=stop_periods=-1:stop_duration=%s:stop_threshold=%sdB",
-			formatFloat(p.cfg.TrimStopDuration), formatFloat(threshold)),
+		"-af", fmt.Sprintf("aselect='%s',asetpts=N/SR/TB", sel),
 		"-c:a", "libopus", "-b:a", "32k", trimPath); err != nil {
-		tlog.Error("trim pass failed; keeping raw", "err", err)
+		tlog.Error("speech-clip pass failed; keeping raw", "err", err)
 		tm.Processed = false
 		return
 	}
@@ -230,9 +255,9 @@ func (p *Processor) processTrack(dir string, tm *TrackManifest, log *slog.Logger
 	tm.BytesTrim = fileSize(trimPath)
 	tm.DurationTrim = p.probeDuration(tlog, trimPath)
 	tm.Spoke = tm.DurationTrim >= p.cfg.MinSpeechSeconds
+	tm.SpeechSpans = buildSpanMap(spans, trackOffsetSec)
 	tm.Processed = true
 
-	// 4. delete raw unless configured to keep it.
 	if p.cfg.KeepRaw {
 		tm.Raw = tm.File
 	} else if err := os.Remove(rawPath); err != nil {
@@ -419,3 +444,30 @@ func lastLine(s string) string {
 	}
 	return s
 }
+
+// aselectExpr builds an ffmpeg aselect expression selecting each speech span:
+//
+//	between(t,S1,E1)+between(t,S2,E2)+…
+func aselectExpr(spans []speechInterval) string {
+	parts := make([]string, len(spans))
+	for i, s := range spans {
+		parts[i] = fmt.Sprintf("between(t,%s,%s)", formatFloat(s.start), formatFloat(s.end))
+	}
+	return strings.Join(parts, "+")
+}
+
+// buildSpanMap converts speech intervals (real clean-file seconds) into the
+// manifest span map: ClipStart is cumulative retained duration; T is the
+// meeting-relative real start (track offset + span start).
+func buildSpanMap(spans []speechInterval, trackOffsetSec float64) []Span {
+	out := make([]Span, len(spans))
+	clip := 0.0
+	for i, s := range spans {
+		dur := s.end - s.start
+		out[i] = Span{ClipStart: round3(clip), T: round3(trackOffsetSec + s.start), Dur: round3(dur)}
+		clip += dur
+	}
+	return out
+}
+
+func round3(f float64) float64 { return float64(int64(f*1000+0.5)) / 1000 }

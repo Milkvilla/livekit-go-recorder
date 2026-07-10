@@ -2,6 +2,15 @@ package recorder
 
 import "time"
 
+// Span is one retained speech chunk in a track's speech-only clip. ClipStart
+// is its position (seconds) in the concatenated clip; T is its MEETING-relative
+// real start (seconds from Manifest.StartedAt); Dur is its length.
+type Span struct {
+	ClipStart float64 `json:"clip_start"`
+	T         float64 `json:"t"`
+	Dur       float64 `json:"dur"`
+}
+
 // TrackManifest describes one recorded participant track and its ffmpeg
 // derivatives on disk.
 type TrackManifest struct {
@@ -19,6 +28,9 @@ type TrackManifest struct {
 	DurationTrim  float64 `json:"duration_trim"`  // seconds
 	Spoke         bool    `json:"spoke"`          // trim duration >= REC_MIN_SPEECH_SECONDS
 	Processed     bool    `json:"processed"`      // ffmpeg derivatives produced successfully
+
+	StartedAt   int64  `json:"started_at"`             // track subscribe time, epoch ms
+	SpeechSpans []Span `json:"speech_spans,omitempty"` // clip-time ↔ meeting-time map
 }
 
 // Manifest is written to <output>/<meetingId>/manifest.json when a room's

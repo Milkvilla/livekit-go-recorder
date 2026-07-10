@@ -1,0 +1,15 @@
+[Unit]
+Description=Obtain the LiveKit TLS certificate once DNS points at this box
+Documentation=https://github.com/milkvilla/livekit-go-recorder
+After=network-online.target caddy.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# No timeout: the script backs off waiting for DNS, then obtains the cert.
+TimeoutStartSec=0
+ExecStart=/usr/local/bin/livekit-tls-bootstrap
+
+[Install]
+WantedBy=multi-user.target

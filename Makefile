@@ -50,6 +50,7 @@ clean:
 lint-sh:
 	shellcheck --severity=warning -x install.sh deploy/bootstrap.sh deploy/lib/common.sh \
 	  deploy/livekit/install-livekit.sh deploy/livekit/harden-existing.sh \
+	  deploy/livekit/tls-bootstrap.sh \
 	  deploy/recorder/install-recorder.sh \
 	  deploy/test/test_common.sh deploy/test/test_dryrun.sh deploy/test/assert.sh
 

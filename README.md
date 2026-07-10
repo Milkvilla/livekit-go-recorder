@@ -334,10 +334,14 @@ and **enables `ufw`** — allowing SSH (the OpenSSH profile plus any `Port` from
 `sshd_config`, so it can't lock you out) alongside `443/7881/7882`. Opt out with
 `MV_SWAP_SIZE=0` and `MV_SKIP_UFW=1`. Also keep in mind:
 
-- **DNS / TLS:** `MV_RTC_DOMAIN` must resolve to *this* droplet for Caddy to get
-  a Let's Encrypt cert. Cleanest is a **Reserved/floating IP** you point DNS at
-  *before* creating the droplet and assign at creation; otherwise the install
-  still completes and Caddy just retries the cert until DNS is set.
+- **DNS / TLS (handled):** you can point DNS **after** boot. If `MV_RTC_DOMAIN`
+  doesn't resolve to this droplet yet, the installer serves a placeholder and a
+  `livekit-tls-bootstrap` systemd service backs off (30s → 10min) checking DNS;
+  the instant the A record points here it swaps in the real Caddy config and
+  Caddy issues the cert on the **first** attempt — so it never burns Let's
+  Encrypt's failed-validation limit (5/hostname/hour). Watch it with
+  `journalctl -u livekit-tls-bootstrap -f`. If DNS already resolves here at
+  install time, it issues immediately and the bootstrap service stays off.
 - **Credentials:** a fresh box generates a new key/secret and prints them to the
   cloud-init log — read them back from `/etc/livekit/CREDENTIALS.txt`.
 - **First-boot apt:** if the base image is still running `unattended-upgrades`,

@@ -41,20 +41,44 @@ else
   apt-get install -y caddy
 fi
 
-# 3. render config
-log "rendering $LK_CONF and $CADDYFILE"
+# 3. render livekit config
+log "rendering $LK_CONF"
 render_template "$REPO_ROOT/deploy/livekit/livekit.yaml.tmpl" "$LK_CONF"
 chmod 600 "$LK_CONF"
-render_template "$REPO_ROOT/deploy/livekit/Caddyfile.tmpl" "$CADDYFILE"
 
-# 4. service user + unit
+# 3b. Caddy — gate TLS issuance on DNS so we never burn Let's Encrypt's
+# failed-validation limit while the A record still points elsewhere. If DNS
+# already resolves to this box, issue now; otherwise serve a placeholder and let
+# livekit-tls-bootstrap swap in the real config the instant DNS points here.
+render_template "$REPO_ROOT/deploy/livekit/Caddyfile.tmpl" "$CONF_DIR/Caddyfile.real"
+printf '%s\n' "$MV_RTC_DOMAIN" >"$CONF_DIR/rtc_domain"
+install -m 755 "$REPO_ROOT/deploy/livekit/tls-bootstrap.sh" /usr/local/bin/livekit-tls-bootstrap
+cp "$REPO_ROOT/deploy/livekit/livekit-tls-bootstrap.service" /etc/systemd/system/livekit-tls-bootstrap.service
+DEFER_TLS=0
+if dns_points_here "$MV_RTC_DOMAIN"; then
+  log "DNS for $MV_RTC_DOMAIN points here — Caddy will issue the cert now"
+  cp "$CONF_DIR/Caddyfile.real" "$CADDYFILE"
+else
+  warn "DNS for $MV_RTC_DOMAIN does not point here yet — deferring TLS to livekit-tls-bootstrap"
+  printf '# TLS deferred until DNS points here (livekit-tls-bootstrap.service)\n:80 {\n\trespond "provisioning" 200\n}\n' >"$CADDYFILE"
+  DEFER_TLS=1
+fi
+
+# 4. service user + units
 id -u livekit >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin livekit || true
 chown livekit:livekit "$LK_CONF" 2>/dev/null || true
 cp "$REPO_ROOT/deploy/livekit/livekit.service" /etc/systemd/system/livekit.service
 systemctl daemon-reload
 systemctl enable livekit.service
-systemctl restart caddy || warn "caddy restart failed — check DNS/cert"
+systemctl restart caddy || warn "caddy restart failed — check config"
 systemctl restart livekit.service
+
+# 4b. TLS bootstrap — run it if we deferred issuance; else ensure it's off.
+if [ "$DEFER_TLS" = "1" ]; then
+  systemctl enable --now livekit-tls-bootstrap.service || warn "could not start livekit-tls-bootstrap"
+else
+  systemctl disable livekit-tls-bootstrap.service >/dev/null 2>&1 || true
+fi
 
 # 5. firewall (allow SSH + media ports, then enable ufw)
 setup_firewall

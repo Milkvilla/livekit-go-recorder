@@ -304,6 +304,39 @@ temp dir and prints planned actions).
 `master`, either rename (`git branch -m master main`) or set `MV_BRANCH=master`
 and adjust the URL.
 
+### Provision a fresh droplet (cloud-init / user data)
+
+The one-liner is interactive, so on a headless first boot you must supply the
+config up front and force non-interactive mode. Paste this into the droplet's
+**User data** field (DigitalOcean, or any cloud-init `#!/bin/bash` field) — it
+runs once, as root, on first boot:
+
+```bash
+#!/bin/bash
+export MV_NONINTERACTIVE=1
+export MV_RTC_DOMAIN=rtc.yourdomain.com
+export MV_MAIN_WEBHOOK_URL=https://api.yourdomain.com/webhook
+export MV_DONE_WEBHOOK_URL=            # set when your transcription worker exists
+export MV_OUTPUT_DIR=/var/lib/livekit-recorder
+export MV_RETENTION_DAYS=14
+export MV_ROOM_PREFIXES=room-,adhoc-
+curl -fsSL https://raw.githubusercontent.com/milkvilla/livekit-go-recorder/main/install.sh | bash
+```
+
+No `sudo` needed — cloud-init already runs as root. Keep in mind:
+
+- **DNS / TLS:** `MV_RTC_DOMAIN` must resolve to *this* droplet for Caddy to get
+  a Let's Encrypt cert. Cleanest is a **Reserved/floating IP** you point DNS at
+  *before* creating the droplet and assign at creation; otherwise the install
+  still completes and Caddy just retries the cert until DNS is set.
+- **Credentials:** a fresh box generates a new key/secret and prints them to the
+  cloud-init log — read them back from `/etc/livekit/CREDENTIALS.txt`.
+- **First-boot apt:** if the base image is still running `unattended-upgrades`,
+  the `apt-get install ffmpeg` step can lose the lock. The installer is
+  idempotent — just re-run it, or prepend `cloud-init status --wait`.
+- **Firewall:** open `7882/udp` in any cloud firewall you attach (the installer
+  opens it in `ufw`, but a cloud firewall is separate).
+
 ### Under the hood
 
 `deploy/` is the droplet source of truth; every step below is idempotent and

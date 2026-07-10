@@ -296,6 +296,11 @@ every config, installs livekit-server + Caddy + the recorder + ffmpeg + a
 retention timer, then prints the credentials and the `.env` block for the main
 app (also saved to `/etc/livekit/CREDENTIALS.txt`).
 
+To **re-provision a box with the same identity** — a drop-in replacement whose
+key/secret your main app already knows — pin them on a fresh install with
+`MV_API_KEY=<key>` + `MV_API_SECRET=<secret>` (both together, or neither). Then
+there is nothing to retrieve after boot: the box uses the key you supplied.
+
 Non-interactive / CI: set every required `MV_*` and add `MV_NONINTERACTIVE=1`.
 Preview without changing anything: add `MV_DRY_RUN=1` (renders configs to a
 temp dir and prints planned actions).
@@ -313,6 +318,17 @@ runs once, as root, on first boot:
 
 ```bash
 #!/bin/bash
+# 1) Swap — a 1 GB droplet has none, and the on-box Go build can OOM without it.
+if ! swapon --show | grep -q '/swapfile'; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile
+  mkswap /swapfile && swapon /swapfile
+  grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+# 2) Firewall — allow SSH BEFORE enabling (installer then adds 443/7881/7882).
+ufw allow OpenSSH && ufw --force enable
+
+# 3) Install the whole stack.
 export MV_NONINTERACTIVE=1
 export MV_RTC_DOMAIN=rtc.yourdomain.com
 export MV_MAIN_WEBHOOK_URL=https://api.yourdomain.com/webhook
@@ -323,7 +339,9 @@ export MV_ROOM_PREFIXES=room-,adhoc-
 curl -fsSL https://raw.githubusercontent.com/milkvilla/livekit-go-recorder/main/install.sh | bash
 ```
 
-No `sudo` needed — cloud-init already runs as root. Keep in mind:
+No `sudo` needed — cloud-init already runs as root. The installer adds the media
+firewall rules but does **not** enable `ufw` or create swap itself (hence the two
+steps above). Also keep in mind:
 
 - **DNS / TLS:** `MV_RTC_DOMAIN` must resolve to *this* droplet for Caddy to get
   a Let's Encrypt cert. Cleanest is a **Reserved/floating IP** you point DNS at

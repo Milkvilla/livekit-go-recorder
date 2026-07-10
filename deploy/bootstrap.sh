@@ -36,8 +36,14 @@ if [ "$MODE" = existing ]; then
   [ -n "${API_KEY:-}" ] && [ -n "${API_SECRET:-}" ] || die "could not read existing key from $LK_CONF"
   log "preserving existing API key $API_KEY"
 else
-  API_KEY="$(gen_api_key)"; API_SECRET="$(gen_api_secret)"
-  log "generated new API key $API_KEY"
+  # Fresh box: pin a caller-provided key/secret (e.g. re-provisioning a droplet
+  # with the same identity so the main app needs no change), else generate.
+  if [ -n "${MV_API_KEY:-}${MV_API_SECRET:-}" ] && { [ -z "${MV_API_KEY:-}" ] || [ -z "${MV_API_SECRET:-}" ]; }; then
+    die "MV_API_KEY and MV_API_SECRET must be provided together (or neither)"
+  fi
+  API_KEY="${MV_API_KEY:-$(gen_api_key)}"
+  API_SECRET="${MV_API_SECRET:-$(gen_api_secret)}"
+  if [ -n "${MV_API_KEY:-}" ]; then log "using provided API key $API_KEY"; else log "generated new API key $API_KEY"; fi
 fi
 # Export the pair + the template token names the install scripts render from.
 export API_KEY API_SECRET

@@ -231,8 +231,10 @@ func (p *Processor) processTrack(dir string, tm *TrackManifest, startedAt, meeti
 		"-f", "null", "-")
 	spans := silenceToSpeech(parseSilenceDetect(silStderr), tm.DurationClean)
 
-	// 3. build the speech-only clip by concatenating exactly those spans, so
-	// clip-time ↔ real-time is exact. Emit the span map (meeting-relative T).
+	// 3. build the speech-only clip by concatenating exactly those spans.
+	// clip-time ↔ real-time is exact to within one audio frame per span
+	// (aselect cuts on frame boundaries); accumulated drift is sub-second
+	// for typical meetings. Emit the span map (meeting-relative T).
 	if len(spans) == 0 {
 		tm.Spoke = false
 		tm.Processed = true

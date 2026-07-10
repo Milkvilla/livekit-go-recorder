@@ -12,6 +12,12 @@ import (
 // (X-Rec-Auth == REC_AUTH_TOKEN). Path-traversal-safe: both segments must be a
 // single, clean path element and the file must be a .ogg inside the meeting dir.
 func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.AuthToken == "" {
+		// Media must never be served open. /record and /stop may run tokenless
+		// (ops choice), but recording bytes require an explicit REC_AUTH_TOKEN.
+		http.Error(w, "downloads require REC_AUTH_TOKEN", http.StatusForbidden)
+		return
+	}
 	if !s.authorized(r) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return

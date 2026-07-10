@@ -45,6 +45,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /record", s.handleRecord)
 	mux.HandleFunc("POST /stop", s.handleStop)
 	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /recordings/{meetingId}/{file}", s.handleDownload)
 	return mux
 }
 

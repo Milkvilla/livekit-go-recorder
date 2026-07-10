@@ -21,7 +21,7 @@ Files:
 | File | Purpose |
 |---|---|
 | `livekit.yaml.tmpl` | SFU config template (documented inline), rendered to `/etc/livekit/livekit.yaml` by bootstrap |
-| `Caddyfile.tmpl` | TLS reverse-proxy template (`{{RTC_DOMAIN}}` → `127.0.0.1:7880`), rendered to `/etc/caddy/Caddyfile` |
+| `Caddyfile.tmpl` | TLS reverse-proxy template rendered to `/etc/caddy/Caddyfile`: `/recordings/*` → recorder `127.0.0.1:5040` (worker clip downloads, Basic-auth-gated), everything else → livekit `127.0.0.1:7880` |
 | `livekit.service` | systemd unit for the SFU (`User=livekit`, `MemoryMax=600M`, `GOMEMLIMIT=520MiB`, `LimitNOFILE=100000`) |
 | `install-livekit.sh` | Env-driven installer for a **fresh** box: SFU + Caddy + the `livekit` unit + firewall |
 | `harden-existing.sh` | Env-driven: safely apply this config + unit to an **already-running** box (backup + secret-preserve + auto-rollback) |

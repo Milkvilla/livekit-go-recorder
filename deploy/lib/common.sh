@@ -101,3 +101,54 @@ discover_livekit_key() {
     }
   ' "$1"
 }
+
+# ensure_swap: on a low-memory box with little/no swap, create a swapfile so the
+# on-box Go build doesn't OOM. Idempotent. Skip with MV_SWAP_SIZE=0 (or "off").
+ensure_swap() {
+  local size="${MV_SWAP_SIZE:-2G}"
+  case "$size" in 0 | off | OFF | no) return 0 ;; esac
+  swapon --show 2>/dev/null | grep -q '/swapfile' && return 0
+  local ram_mb swap_mb
+  ram_mb="$(free -m | awk '/^Mem:/{print $2}')"
+  swap_mb="$(free -m | awk '/^Swap:/{print $2}')"
+  [ "${swap_mb:-0}" -ge 1024 ] && return 0 # already has real swap
+  [ "${ram_mb:-9999}" -gt 2048 ] && return 0 # big box, doesn't need it
+  log "creating ${size} swapfile (low-memory box, no swap)"
+  if ! fallocate -l "$size" /swapfile 2>/dev/null; then
+    warn "fallocate failed; skipping swap"
+    rm -f /swapfile
+    return 0
+  fi
+  chmod 600 /swapfile
+  mkswap /swapfile >/dev/null 2>&1
+  if ! swapon /swapfile; then
+    warn "swapon failed; skipping swap"
+    return 0
+  fi
+  grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+}
+
+# setup_firewall: allow SSH (robustly, to avoid lockout) + the media ports, then
+# enable ufw. No-op if ufw is absent or MV_SKIP_UFW=1. Detects non-default SSH
+# ports from sshd_config so enabling the firewall never strands the operator.
+setup_firewall() {
+  if [ "${MV_SKIP_UFW:-0}" = "1" ]; then
+    log "MV_SKIP_UFW=1; leaving the firewall untouched"
+    return 0
+  fi
+  if ! command -v ufw >/dev/null 2>&1; then
+    warn "ufw not present; open SSH + 443/tcp, 7881/tcp, 7882/udp manually"
+    return 0
+  fi
+  # SSH first — OpenSSH profile (22) plus any explicit Port in sshd_config.
+  ufw allow OpenSSH >/dev/null 2>&1 || ufw allow 22/tcp || true
+  local p
+  while read -r p; do
+    [ -n "$p" ] && { ufw allow "${p}/tcp" || true; }
+  done < <(grep -oiE '^[[:space:]]*Port[[:space:]]+[0-9]+' /etc/ssh/sshd_config 2>/dev/null | grep -oE '[0-9]+')
+  ufw allow 443/tcp || true
+  ufw allow 7881/tcp || true
+  ufw allow 7882/udp || true
+  ufw --force enable
+  log "firewall: SSH + 443/tcp + 7881/tcp + 7882/udp allowed, ufw enabled"
+}

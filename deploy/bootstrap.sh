@@ -65,6 +65,9 @@ if [ "${MV_DRY_RUN:-0}" = "1" ]; then
   exit 0
 fi
 
+# 5b. ensure swap on a low-memory box, before the on-box Go build
+ensure_swap
+
 # 6. install
 if [ "$MODE" = fresh ]; then
   bash "$REPO_ROOT/deploy/livekit/install-livekit.sh" || die "livekit install failed"

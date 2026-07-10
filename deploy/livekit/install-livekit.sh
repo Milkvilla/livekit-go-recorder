@@ -56,14 +56,7 @@ systemctl enable livekit.service
 systemctl restart caddy || warn "caddy restart failed — check DNS/cert"
 systemctl restart livekit.service
 
-# 5. firewall
-if command -v ufw >/dev/null 2>&1; then
-  log "opening firewall 443/tcp 7881/tcp 7882/udp"
-  ufw allow 443/tcp  || true
-  ufw allow 7881/tcp || true
-  ufw allow 7882/udp || true
-else
-  warn "ufw not found; open 443/tcp, 7881/tcp, 7882/udp manually"
-fi
+# 5. firewall (allow SSH + media ports, then enable ufw)
+setup_firewall
 
 log "livekit + caddy installed and active"
